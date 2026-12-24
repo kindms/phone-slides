@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <title>講者遙控｜手機簡報</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -66,10 +67,10 @@
   #err { margin: auto; text-align: center; line-height: 1.8; color: #bbb; }
 
   /* 選檔畫面 */
-  body:has(#pick:not(.hidden)) { overflow-y: auto; }
-  #pick { margin: auto; flex-shrink: 0; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; }
-  #pick h1 { font-size: 24px; text-align: center; }
-  #pick .sub { color: #999; font-size: 14px; text-align: center; line-height: 1.6; }
+  body:has(#login:not(.hidden)), body:has(#pick:not(.hidden)) { overflow-y: auto; }
+  #login, #pick { margin: auto; flex-shrink: 0; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; }
+  #login h1, #pick h1 { font-size: 24px; text-align: center; }
+  #login .sub, #pick .sub { color: #999; font-size: 14px; text-align: center; line-height: 1.6; }
   .field { background: #1b1b1b; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
   .field label { font-weight: 700; font-size: 15px; }
   .field small { color: #888; font-size: 13px; line-height: 1.5; }
@@ -77,22 +78,22 @@
   .filebtn { display: block; text-align: center; padding: 14px; border-radius: 10px; border: 2px dashed #444; color: #ccc; font-size: 15px; cursor: pointer; }
   .filebtn.ok { border-style: solid; border-color: #2a7de1; color: #fff; }
   .filebtn input { display: none; }
-  #prepare { font-size: 19px; font-weight: 700; padding: 16px; border-radius: 12px; border: 0; background: #2a7de1; color: #fff; }
-  #progress { color: #aaa; font-size: 14px; text-align: center; min-height: 20px; }
+  #loginBtn, #prepare { font-size: 19px; font-weight: 700; padding: 16px; border-radius: 12px; border: 0; background: #2a7de1; color: #fff; }
+  #loginErr, #progress { color: #aaa; font-size: 14px; text-align: center; min-height: 20px; }
 
   /* 電腦螢幕：整體放大，字級跟著螢幕寬度（vw）一起變大 */
   @media (min-width: 900px) {
     body { padding: 20px 28px; gap: 16px; }
-    #pick { max-width: min(1100px, 72vw); gap: 20px; }
-    #pick h1 { font-size: clamp(40px, 3.4vw, 64px); }
-    #pick .sub { font-size: clamp(20px, 1.6vw, 30px); }
+    #login, #pick { max-width: min(1100px, 72vw); gap: 20px; }
+    #login h1, #pick h1 { font-size: clamp(40px, 3.4vw, 64px); }
+    #login .sub, #pick .sub { font-size: clamp(20px, 1.6vw, 30px); }
     .field { padding: 22px 28px; gap: 12px; border-radius: 16px; }
     .field label { font-size: clamp(22px, 1.8vw, 34px); }
     .field small { font-size: clamp(17px, 1.3vw, 24px); }
     .field input[type=text] { font-size: clamp(20px, 1.6vw, 30px); padding: 14px 16px; }
     .filebtn { padding: clamp(24px, 2vw, 40px); font-size: clamp(21px, 1.8vw, 34px); border-radius: 14px; }
-    #prepare { font-size: clamp(26px, 2.2vw, 40px); padding: clamp(20px, 1.6vw, 30px); border-radius: 16px; }
-    #progress { font-size: clamp(18px, 1.4vw, 26px); }
+    #loginBtn, #prepare { font-size: clamp(26px, 2.2vw, 40px); padding: clamp(20px, 1.6vw, 30px); border-radius: 16px; }
+    #loginErr, #progress { font-size: clamp(18px, 1.4vw, 26px); }
     header { font-size: clamp(18px, 1.3vw, 26px); gap: 14px; }
     header h1 { font-size: clamp(22px, 1.7vw, 34px); }
     .pill { padding: 6px 16px; }
@@ -121,6 +122,13 @@
 </head>
 <body>
 <div id="err" class="hidden"></div>
+
+<section id="login" class="hidden">
+  <h1>手機簡報</h1>
+  <p class="sub">講者請先用 Google 登入，這樣只有你能翻頁。<br>聽眾不用登入，這台裝置下次也不用再登。</p>
+  <button id="loginBtn">用 Google 登入</button>
+  <div id="loginErr"></div>
+</section>
 
 <section id="pick" class="hidden">
   <h1>手機簡報</h1>
@@ -190,7 +198,7 @@ let M = null, ref = null, live = false;
 let n = 0, black = false, ended = false;   // n = 0 代表尚未開始
 
 function fail(html) {
-  ["head", "main", "ctl", "tools", "pick"].forEach((k) => $(k).classList.add("hidden"));
+  ["head", "main", "ctl", "tools", "pick", "login"].forEach((k) => $(k).classList.add("hidden"));
   $("err").innerHTML = html;
   $("err").classList.remove("hidden");
 }
@@ -401,6 +409,42 @@ function showPicker() {
   };
 }
 
+// ---------- 講者登入：房間綁定講者帳號，別人不能翻頁 ----------
+async function ensureLogin() {
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  const auth = firebase.auth();
+  const user = await new Promise((ok) => { const off = auth.onAuthStateChanged((u) => { off(); ok(u); }); });
+  if (user) return user;
+  $("login").classList.remove("hidden");
+  return new Promise((ok) => {
+    $("loginBtn").onclick = async () => {
+      $("loginErr").textContent = "";
+      try {
+        const r = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+        $("login").classList.add("hidden");
+        ok(r.user);
+      } catch (e) {
+        $("loginErr").textContent = e.code === "auth/popup-blocked" ? "登入視窗被瀏覽器擋住了，請允許彈出視窗後再按一次。"
+          : e.code === "auth/popup-closed-by-user" ? "登入視窗關掉了，請再按一次。" : "登入失敗：" + e.message;
+      }
+    };
+  });
+}
+
+// 認領房間；房號若已被別的帳號用過，就換一個新房號
+async function claimRoom(db) {
+  const uid = firebase.auth().currentUser.uid;
+  for (let i = 0; i < 5; i++) {
+    const r = db.ref("rooms/ps_" + M.room);
+    try { await r.child("owner").set(uid); return r; }
+    catch (e) {
+      if (!live) throw e;               // 已上傳的簡報房號是固定的，不能換
+      M.room = newRoom(); store("ps.room", M.room);
+    }
+  }
+  throw new Error("room");
+}
+
 // ---------- 開始簡報 ----------
 async function start() {
   ["head", "main", "ctl", "tools"].forEach((k) => $(k).classList.remove("hidden"));
@@ -409,7 +453,8 @@ async function start() {
 
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   const db = firebase.database();
-  ref = db.ref("rooms/ps_" + M.room);
+  try { ref = await claimRoom(db); }
+  catch (e) { return fail("這個房間是用另一個 Google 帳號開的，或網路連不上。<br>請換回原本的帳號，或重新整理再試一次。"); }
 
   db.ref(".info/connected").on("value", (s) => $("dot").classList.toggle("ok", s.val() === true));
   ref.child("viewers").on("value", (s) => { $("viewers").textContent = s.numChildren(); });
@@ -463,6 +508,7 @@ async function start() {
 }
 
 async function init() {
+  await ensureLogin();
   if (!deck) return showPicker();
   const base = "d/" + deck + "/";
   try {

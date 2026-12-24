@@ -174,6 +174,7 @@ if (!room) {
   const db = firebase.database();
   const ref = db.ref("rooms/ps_" + room);
 
+  let viewer = null, opened = false;
   db.ref(".info/connected").on("value", (s) => {
     const ok = s.val() === true;
     $("dot").classList.toggle("ok", ok);
@@ -181,13 +182,23 @@ if (!room) {
     if (ok) {
       // 在線人數：斷線時自動移除自己
       const me = ref.child("viewers").push();
-      me.onDisconnect().remove();
-      me.set(true);
+      viewer = me;
+      if (opened) checkIn();
     }
   });
 
+  // 講者開房之後才能報到，太早掃碼的人會等房間開了再補報到
+  function checkIn() {
+    if (!viewer) return;
+    const me = viewer; viewer = null;
+    me.onDisconnect().remove().catch(() => {});
+    me.set(true).catch(() => {});
+  }
+
   ref.child("state").on("value", (s) => {
     const st = s.val() || {};
+    opened = s.exists();
+    if (opened) checkIn();
     if (st.title) { document.title = st.title; $("tapTitle").textContent = st.title; }
     if (st.ended) { showOnly("ended"); hideImage("簡報結束，謝謝你的參與！"); $("page").textContent = ""; return; }
     if (!st.img) {
